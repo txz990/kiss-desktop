@@ -8,6 +8,16 @@ Windows 桌面划词翻译。选中文字，按热键，浮窗显示译文。
 ![platform](https://img.shields.io/badge/platform-Windows-blue)
 ![license](https://img.shields.io/badge/license-GPL--3.0-green)
 ![runtime](https://img.shields.io/badge/runtime-.NET%20Framework%204.8-512BD4)
+[![release](https://img.shields.io/github/v/release/txz990/kiss-desktop)](https://github.com/txz990/kiss-desktop/releases/latest)
+
+## 下载
+
+到 [Releases](https://github.com/txz990/kiss-desktop/releases/latest) 下载最新版：
+
+- `kiss-desktop-0.3.0.exe` — 单文件免安装
+- `kiss-desktop-0.3.0.exe.sha256` — SHA256 校验
+
+需要 Windows 10 1903+ / Windows 11 与 .NET Framework 4.8（系统自带）。exe 未签名，首次运行可能触发 SmartScreen。
 
 ## 亮点
 
