@@ -1,6 +1,5 @@
 using System;
 using System.Speech.Synthesis;
-using System.Text.RegularExpressions;
 using System.Threading;
 
 namespace KissDesktop
@@ -15,17 +14,6 @@ namespace KissDesktop
         private static SpeechSynthesizer _synth;
         private static Action _onDone;
         private static SynchronizationContext _context;
-
-        public static bool IsSpeaking
-        {
-            get
-            {
-                lock (Sync)
-                {
-                    return _synth != null && _synth.State == SynthesizerState.Speaking;
-                }
-            }
-        }
 
         public static void Speak(string text, string lang, Action onDone)
         {
@@ -116,16 +104,6 @@ namespace KissDesktop
                 context.Post(delegate { callback(); }, null);
             else
                 callback();
-        }
-
-        public static string GuessLang(string text, string fallback)
-        {
-            string value = text ?? "";
-            if (Regex.IsMatch(value, "[぀-ヿ]")) return "ja-JP";
-            if (Regex.IsMatch(value, "[가-힯]")) return "ko-KR";
-            if (Regex.IsMatch(value, "[一-鿿]")) return "zh-CN";
-            if (Regex.IsMatch(value, "[Ѐ-ӿ]")) return "ru-RU";
-            return string.IsNullOrEmpty(fallback) ? "en-US" : fallback;
         }
     }
 }

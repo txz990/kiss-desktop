@@ -10,12 +10,14 @@ namespace KissDesktop
 {
     public sealed class DictResult
     {
+        public string Word { get; set; }
         public string UkPhone { get; set; }
         public string UsPhone { get; set; }
         public List<string> Explains { get; set; }
 
         public DictResult()
         {
+            Word = "";
             UkPhone = "";
             UsPhone = "";
             Explains = new List<string>();
@@ -79,6 +81,7 @@ namespace KissDesktop
                 if (entry == null) return null;
 
                 DictResult result = new DictResult();
+                result.Word = word.Trim();
                 result.UkPhone = GetString(entry, "ukphone");
                 result.UsPhone = GetString(entry, "usphone");
 

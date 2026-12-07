@@ -31,7 +31,6 @@ namespace KissDesktop
         /// <summary>auto / zh-CN / en / ja / ko / fr / de / es / ru</summary>
         public string TargetLang { get; set; }
         public bool AutoLaunch { get; set; }
-        public bool AutoSpeak { get; set; }
 
         public AppConfig()
         {
@@ -39,7 +38,6 @@ namespace KissDesktop
             Hotkey = new Hotkey();
             TargetLang = "auto";
             AutoLaunch = false;
-            AutoSpeak = false;
         }
 
         public AppConfig Clone()
@@ -52,7 +50,6 @@ namespace KissDesktop
             copy.Hotkey = Hotkey == null ? new Hotkey() : Hotkey.Clone();
             copy.TargetLang = TargetLang;
             copy.AutoLaunch = AutoLaunch;
-            copy.AutoSpeak = AutoSpeak;
             return copy;
         }
     }
@@ -217,9 +214,6 @@ namespace KissDesktop
                 }
 
                 result.AutoLaunch = GetBool(cfg, "autoLaunch");
-
-                Dictionary<string, object> pronounce = GetDict(cfg, "pronounce");
-                if (pronounce != null) result.AutoSpeak = GetBool(pronounce, "auto");
 
                 return result;
             }

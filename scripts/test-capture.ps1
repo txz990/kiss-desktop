@@ -24,6 +24,14 @@ Add-Type -Namespace UiTest -Name Win -MemberDefinition @'
 [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);
 [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
 [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, System.Text.StringBuilder s, int n);
+[DllImport("user32.dll")] public static extern void SwitchToThisWindow(IntPtr h, bool altTab);
+[DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+[DllImport("user32.dll")] public static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
+[DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();
+[StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
+[DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+[DllImport("user32.dll")] public static extern void mouse_event(uint f, uint dx, uint dy, uint d, UIntPtr e);
 '@
 
 $fixture = Start-Process -FilePath $fixtureExe -PassThru
@@ -32,8 +40,32 @@ try
     Start-Sleep -Milliseconds 1500
     $fp = Get-Process -Id $fixture.Id -ErrorAction Stop
     [UiTest.Win]::ShowWindow($fp.MainWindowHandle, 9) | Out-Null
+
+    # 背景进程直接 SetForegroundWindow 会被前台锁拒绝；临时附加到当前前台线程再切换
+    $fg = [UiTest.Win]::GetForegroundWindow()
+    [uint32]$fgThread = 0
+    [UiTest.Win]::GetWindowThreadProcessId($fg, [ref]$fgThread) | Out-Null
+    $myThread = [UiTest.Win]::GetCurrentThreadId()
+    [UiTest.Win]::AttachThreadInput($myThread, $fgThread, $true) | Out-Null
+    [UiTest.Win]::SwitchToThisWindow($fp.MainWindowHandle, $true)
     [UiTest.Win]::SetForegroundWindow($fp.MainWindowHandle) | Out-Null
-    Start-Sleep -Milliseconds 600
+    [UiTest.Win]::AttachThreadInput($myThread, $fgThread, $false) | Out-Null
+    Start-Sleep -Milliseconds 300
+
+    # 有些环境（前台是任务栏/锁屏）只靠 SetForegroundWindow 仍抢不到焦点，
+    # 再点一下夹具标题栏，借助真实鼠标输入激活它（不会改变文本框选区）。
+    $rect = New-Object 'UiTest.Win+RECT'
+    [UiTest.Win]::GetWindowRect($fp.MainWindowHandle, [ref]$rect) | Out-Null
+    if ($rect.R -gt $rect.L)
+    {
+        $cx = [int](($rect.L + $rect.R) / 2)
+        $cy = $rect.T + 12
+        [UiTest.Win]::SetCursorPos($cx, $cy) | Out-Null
+        Start-Sleep -Milliseconds 100
+        [UiTest.Win]::mouse_event(0x0002, 0, 0, 0, [UIntPtr]::Zero)
+        [UiTest.Win]::mouse_event(0x0004, 0, 0, 0, [UIntPtr]::Zero)
+    }
+    Start-Sleep -Milliseconds 800
 
     $fg = [UiTest.Win]::GetForegroundWindow()
     $title = New-Object System.Text.StringBuilder 256

@@ -53,7 +53,6 @@ namespace KissDesktop
         private readonly Button _recordButton;
         private readonly Label _hotkeyHint;
         private readonly CheckBox _autoLaunch;
-        private readonly CheckBox _autoSpeak;
         private readonly Label _generalHint;
         private readonly TextBox _testInput;
         private readonly Button _testButton;
@@ -217,17 +216,12 @@ namespace KissDesktop
             _autoLaunch.Text = "开机自动启动";
             _autoLaunch.AutoSize = true;
             _autoLaunch.Font = Theme.UiFont(9f, FontStyle.Regular);
-            _autoSpeak = new CheckBox();
-            _autoSpeak.Text = "翻译完成后自动朗读原文";
-            _autoSpeak.AutoSize = true;
-            _autoSpeak.Font = Theme.UiFont(9f, FontStyle.Regular);
             _generalHint = MakeLabel(
                 "取词顺序：UIA → 控件消息 → 模拟复制。以管理员身份运行的程序，需要本程序同样以管理员身份运行。",
-                12, 80);
+                12, 56);
             _generalHint.Height = S(44);
             _generalHint.ForeColor = Theme.Secondary;
             _generalBox.Controls.Add(_autoLaunch);
-            _generalBox.Controls.Add(_autoSpeak);
             _generalBox.Controls.Add(_generalHint);
 
             // ── 测试 ──────────────────────────────────────────────────────
@@ -280,7 +274,6 @@ namespace KissDesktop
             _modelBox.Text = _draft.Engine == null ? "" : _draft.Engine.Model;
             SelectOption(_langCombo, _draft.TargetLang);
             _autoLaunch.Checked = _draft.AutoLaunch;
-            _autoSpeak.Checked = _draft.AutoSpeak;
             _hotkeyText.Text = _originalHotkey.Display;
             _hotkeyHint.ForeColor = Theme.Secondary;
             _hotkeyHint.Text = "点击「录制」后按下组合键；必须包含 Ctrl / Alt / Shift 之一。";
@@ -340,7 +333,7 @@ namespace KissDesktop
                 y += _langBox.Height + gap;
                 _hotkeyBox.SetBounds(margin, y, width, S(100));
                 y += _hotkeyBox.Height + gap;
-                _generalBox.SetBounds(margin, y, width, S(136));
+                _generalBox.SetBounds(margin, y, width, S(112));
                 y += _generalBox.Height + gap;
                 _testBox.SetBounds(margin, y, width, S(132));
                 y += _testBox.Height + margin;
@@ -367,8 +360,7 @@ namespace KissDesktop
 
                 // 常规
                 _autoLaunch.SetBounds(S(12), S(24), S(260), S(22));
-                _autoSpeak.SetBounds(S(12), S(50), S(320), S(22));
-                _generalHint.SetBounds(S(12), S(80), Math.Max(S(200), inner - S(24)), S(44));
+                _generalHint.SetBounds(S(12), S(56), Math.Max(S(200), inner - S(24)), S(44));
 
                 // 测试
                 _testInput.SetBounds(S(12), S(24), Math.Max(S(120), inner - S(130)), S(26));
@@ -552,7 +544,6 @@ namespace KissDesktop
             Option lang = _langCombo.SelectedItem as Option;
             cfg.TargetLang = lang == null ? "auto" : lang.Value;
             cfg.AutoLaunch = _autoLaunch.Checked;
-            cfg.AutoSpeak = _autoSpeak.Checked;
             cfg.Hotkey = (_recordedHotkey ?? _originalHotkey).Clone();
             return cfg;
         }

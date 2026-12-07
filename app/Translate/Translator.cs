@@ -402,7 +402,7 @@ namespace KissDesktop
                 if (result.EndsWith("```")) result = result.Substring(0, result.Length - 3);
                 result = result.Trim();
             }
-            return result;
+            return TextUtil.StripLeadingDash(result);
         }
     }
 }

@@ -268,7 +268,6 @@ namespace KissDesktop
 
                 if (generation != _generation) return;
 
-                bool autoSpoke = false;
                 if (finished == translationTask)
                 {
                     TranslationResult result = await translationTask;
@@ -278,29 +277,16 @@ namespace KissDesktop
                 else
                 {
                     _popup.ShowContent(displaySource, "", null, true);
-                    if (_config.AutoSpeak)
-                    {
-                        AutoSpeak(source);
-                        autoSpoke = true;
-                    }
                     TranslationResult result = await translationTask;
                     if (generation != _generation) return;
                     _popup.UpdateTranslation(result.Text, result.Error);
                 }
-
-                if (!autoSpoke && _config.AutoSpeak) AutoSpeak(source);
             }
             catch (Exception ex)
             {
                 Log.Error("显示翻译失败", ex);
                 if (generation == _generation) ShowBalloon("翻译失败", ex.Message);
             }
-        }
-
-        private void AutoSpeak(string source)
-        {
-            if (string.IsNullOrEmpty(source)) return;
-            SpeechService.Speak(source, SpeechService.GuessLang(source, "en-US"), null);
         }
 
         private void EnsurePopup()

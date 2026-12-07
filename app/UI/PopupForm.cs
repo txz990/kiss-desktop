@@ -1,13 +1,14 @@
 using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Text;
 using System.Windows.Forms;
 
 namespace KissDesktop
 {
     /// <summary>
     /// 翻译浮窗：无边框、置顶、**显示时不抢焦点**，靠近光标，20 秒后自动收起。
-    /// 用原生 WinForms 绘制，不加载浏览器/React，内存只有 Electron 的零头。
+    /// 底部不再有复制/朗读按钮；发音只放在「英/美音标」药丸里。
     /// </summary>
     public sealed class PopupForm : Form
     {
@@ -19,28 +20,21 @@ namespace KissDesktop
         private readonly Button _settingsButton;
         private readonly Button _closeButton;
         private readonly Label _source;
-        private readonly Label _phonetic;
+        private readonly PhoneticPill _ukPill;
+        private readonly PhoneticPill _usPill;
         private readonly Label _explain;
         private readonly Label _translation;
-        private readonly Button _copyButton;
-        private readonly Button _speakSourceButton;
-        private readonly Button _speakResultButton;
         private readonly Timer _hideTimer = new Timer();
-        private readonly Timer _copyTimer = new Timer();
 
         private string _sourceText = "";
         private string _resultText = "";
         private bool _layingOut;
         private bool _hasBeenActivated;
-        private bool _speakingSource;
-        private bool _speakingResult;
-        // 注意：窗体隐藏时 Control.Visible 永远返回 false（父窗口不可见），
-        // 不能用它做布局判断，否则高度会算成最小、译文被裁掉。用这组显式标志。
+        // 窗体隐藏时 Control.Visible 永远返回 false（父窗口不可见），
+        // 不能用它做布局判断，用显式标志。
         private bool _showSource;
         private bool _showPhonetic;
         private bool _showExplain;
-        private bool _showTranslation;
-        private bool _showButtons;
 
         public PopupForm(Icon icon, Action openSettings)
         {
@@ -58,52 +52,45 @@ namespace KissDesktop
             Icon = icon;
             SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint
                      | ControlStyles.UserPaint, true);
-            ClientSize = new Size(S(DesignWidth), S(120));
+            ClientSize = new Size(S(DesignWidth), S(100));
 
             _header = MakeLabel("kiss-desktop", 8f, Theme.Secondary);
             _source = MakeLabel("", 9f, Theme.Secondary);
-            _phonetic = MakeLabel("", 9f, Theme.Teal);
+            _ukPill = new PhoneticPill();
+            _usPill = new PhoneticPill();
             _explain = MakeLabel("", 8.5f, Theme.Secondary);
             _translation = MakeLabel("", 11.5f, Theme.Text);
 
             _settingsButton = MakeButton("设置", 8f, false);
             _closeButton = MakeButton("×", 12f, false);
-            _copyButton = MakeButton("复制译文", 8.5f, true);
-            _speakSourceButton = MakeButton("朗读原文", 8.5f, true);
-            _speakResultButton = MakeButton("朗读译文", 8.5f, true);
 
-            // 顶部栏是固定显示的（MakeLabel/MakeButton 默认隐藏，这里显式打开）
             _header.Visible = true;
             _settingsButton.Visible = true;
             _closeButton.Visible = true;
 
             _settingsButton.Click += delegate
             {
+                SpeechService.Stop();
+                ResetPills();
                 Hide();
                 if (_openSettings != null) _openSettings();
             };
-            _closeButton.Click += delegate { Hide(); };
-            _copyButton.Click += delegate { CopyResult(); };
-            _speakSourceButton.Click += delegate { ToggleSpeak(true); };
-            _speakResultButton.Click += delegate { ToggleSpeak(false); };
+            _closeButton.Click += delegate
+            {
+                SpeechService.Stop();
+                ResetPills();
+                Hide();
+            };
 
             _hideTimer.Interval = AutoHideMs;
             _hideTimer.Tick += OnHideTimerTick;
-            _copyTimer.Interval = 1200;
-            _copyTimer.Tick += delegate
-            {
-                _copyTimer.Stop();
-                _copyButton.Text = "复制译文";
-            };
 
             Controls.Add(_header);
             Controls.Add(_source);
-            Controls.Add(_phonetic);
+            Controls.Add(_ukPill);
+            Controls.Add(_usPill);
             Controls.Add(_explain);
             Controls.Add(_translation);
-            Controls.Add(_copyButton);
-            Controls.Add(_speakSourceButton);
-            Controls.Add(_speakResultButton);
             Controls.Add(_settingsButton);
             Controls.Add(_closeButton);
         }
@@ -151,6 +138,11 @@ namespace KissDesktop
         {
             base.OnVisibleChanged(e);
             Log.Write("浮窗 visible=" + Visible);
+            if (!Visible)
+            {
+                SpeechService.Stop();
+                ResetPills();
+            }
         }
 
         protected override void OnActivated(EventArgs e)
@@ -164,8 +156,6 @@ namespace KissDesktop
         {
             base.OnDeactivate(e);
             Log.Write("浮窗 deactivate");
-            // 只有用户点过浮窗（获得过焦点）后，点别处才收起；
-            // 首次「无焦点显示」不能因为 Deactivate 立刻消失。
             if (_hasBeenActivated && Visible)
             {
                 _hasBeenActivated = false;
@@ -177,26 +167,16 @@ namespace KissDesktop
         public void ShowContent(string source, string translation, string error, bool loading)
         {
             SpeechService.Stop();
-            ResetSpeaking();
+            ResetPills();
+            HidePills();
 
             _sourceText = source ?? "";
             _resultText = translation ?? "";
             _source.Text = TextUtil.Truncate(_sourceText, 4000);
             _showSource = _source.Text.Length > 0;
             _source.Visible = _showSource;
-            _phonetic.Text = "";
-            _showPhonetic = false;
-            _phonetic.Visible = false;
-            _explain.Text = "";
-            _showExplain = false;
-            _explain.Visible = false;
 
             SetTranslationText(translation, error, loading);
-            _showTranslation = _translation.Text.Length > 0;
-            _showButtons = !loading && string.IsNullOrEmpty(error) && _resultText.Length > 0;
-            _copyButton.Visible = _showButtons;
-            _speakResultButton.Visible = _showButtons;
-            _speakSourceButton.Visible = _showSource;
 
             LayoutContent();
             if (!Visible) Show();
@@ -209,39 +189,69 @@ namespace KissDesktop
         {
             _resultText = translation ?? "";
             SetTranslationText(translation, error, false);
-            _showTranslation = _translation.Text.Length > 0;
-            _showButtons = string.IsNullOrEmpty(error) && _resultText.Length > 0;
-            _copyButton.Visible = _showButtons;
-            _speakResultButton.Visible = _showButtons;
-            _speakSourceButton.Visible = _showSource;
             LayoutContent();
             if (!Visible) Show();
             ResetHideTimer();
-            Log.Write("浮窗更新译文 resultLen=" + _resultText.Length + " error=" + (string.IsNullOrEmpty(error) ? "no" : "yes"));
+            Log.Write("浮窗更新译文 resultLen=" + _resultText.Length + " error="
+                      + (string.IsNullOrEmpty(error) ? "no" : "yes"));
         }
 
         public void UpdateDictionary(DictResult dict)
         {
-            if (dict == null)
+            HidePills();
+            if (dict != null)
             {
-                _phonetic.Text = "";
-                _showPhonetic = false;
-                _phonetic.Visible = false;
-                _explain.Text = "";
-                _showExplain = false;
-                _explain.Visible = false;
-            }
-            else
-            {
-                _phonetic.Text = dict.PhoneticLine;
-                _showPhonetic = _phonetic.Text.Length > 0;
-                _phonetic.Visible = _showPhonetic;
-                _explain.Text = dict.Explains != null && dict.Explains.Count > 0
-                    ? dict.Explains[0] : "";
+                string word = string.IsNullOrEmpty(dict.Word) ? _sourceText : dict.Word;
+
+                if (!string.IsNullOrEmpty(dict.UkPhone))
+                {
+                    _ukPill.SetContent(word, "uk", "英 /" + dict.UkPhone + "/");
+                    _ukPill.Visible = true;
+                }
+                if (!string.IsNullOrEmpty(dict.UsPhone))
+                {
+                    _usPill.SetContent(word, "us", "美 /" + dict.UsPhone + "/");
+                    _usPill.Visible = true;
+                }
+
+                StringBuilder explainText = new StringBuilder();
+                if (dict.Explains != null)
+                {
+                    for (int i = 0; i < dict.Explains.Count; i++)
+                    {
+                        string item = TextUtil.StripExplanationDashes(dict.Explains[i]);
+                        if (string.IsNullOrEmpty(item)) continue;
+                        if (explainText.Length > 0) explainText.Append("；");
+                        explainText.Append(item);
+                    }
+                }
+                _explain.Text = TextUtil.StripExplanationDashes(explainText.ToString());
                 _showExplain = _explain.Text.Length > 0;
                 _explain.Visible = _showExplain;
             }
-            if (Visible) LayoutContent();
+
+            _showPhonetic = _ukPill.Visible || _usPill.Visible;
+            if (Visible)
+            {
+                LayoutContent();
+                ResetHideTimer();
+            }
+        }
+
+        private void HidePills()
+        {
+            _ukPill.Visible = false;
+            _usPill.Visible = false;
+            _showPhonetic = false;
+            _explain.Text = "";
+            _showExplain = false;
+            _explain.Visible = false;
+        }
+
+        private void ResetPills()
+        {
+            if (_ukPill != null) _ukPill.ResetPlaying();
+            if (_usPill != null) _usPill.ResetPlaying();
         }
 
         private void SetTranslationText(string translation, string error, bool loading)
@@ -287,17 +297,35 @@ namespace KissDesktop
                     _source.SetBounds(pad, y, inner, h);
                     y += h + S(8);
                 }
+
                 if (_showPhonetic)
                 {
-                    int h = Math.Min(Measure(_phonetic.Text, _phonetic.Font, inner), S(22));
-                    _phonetic.SetBounds(pad, y, inner, h);
-                    y += h + S(2);
+                    int pillH = S(26);
+                    int gap = S(8);
+                    int rowY = y;
+                    int x = pad;
+                    if (_ukPill.Visible)
+                    {
+                        _ukPill.SetBounds(x, rowY, _ukPill.Width, pillH);
+                        x += _ukPill.Width + gap;
+                    }
+                    if (_usPill.Visible)
+                    {
+                        if (x + _usPill.Width > pad + inner)
+                        {
+                            x = pad;
+                            rowY += pillH + S(6);
+                        }
+                        _usPill.SetBounds(x, rowY, _usPill.Width, pillH);
+                    }
+                    y = rowY + pillH + S(8);
                 }
+
                 if (_showExplain)
                 {
-                    int h = Math.Min(Measure(_explain.Text, _explain.Font, inner), S(20));
+                    int h = Math.Min(Measure(_explain.Text, _explain.Font, inner), S(48));
                     _explain.SetBounds(pad, y, inner, h);
-                    y += h + S(4);
+                    y += h + S(6);
                 }
 
                 int translationHeight = Measure(_translation.Text, _translation.Font, inner);
@@ -305,31 +333,10 @@ namespace KissDesktop
                 _translation.SetBounds(pad, y, inner, translationHeight);
                 y += translationHeight + S(8);
 
-                bool anyButton = _showButtons || _showSource;
-                if (anyButton)
-                {
-                    int x = pad;
-                    int h = S(24);
-                    if (_showButtons)
-                    {
-                        _copyButton.SetBounds(x, y, S(76), h);
-                        x += S(80);
-                    }
-                    if (_showButtons)
-                    {
-                        _speakResultButton.SetBounds(x, y, S(76), h);
-                        x += S(80);
-                    }
-                    if (_showSource)
-                    {
-                        _speakSourceButton.SetBounds(x, y, S(76), h);
-                    }
-                    y += h;
-                }
-                y += pad;
+                y += pad - S(4);
 
                 int maxHeight = Screen.FromPoint(Cursor.Position).WorkingArea.Height - S(40);
-                int height = Math.Min(Math.Max(y, S(92)), Math.Max(S(92), maxHeight));
+                int height = Math.Min(Math.Max(y, S(80)), Math.Max(S(80), maxHeight));
                 ClientSize = new Size(width, height);
                 PositionNearCursor();
             }
@@ -369,66 +376,7 @@ namespace KissDesktop
                       + " size=" + Width + "x" + Height + " work=" + area);
         }
 
-        // ── 交互 ──────────────────────────────────────────────────────────
-        private void CopyResult()
-        {
-            if (string.IsNullOrEmpty(_resultText)) return;
-            try
-            {
-                Clipboard.SetText(_resultText);
-                _copyButton.Text = "已复制";
-                _copyTimer.Stop();
-                _copyTimer.Start();
-            }
-            catch
-            {
-            }
-        }
-
-        private void ToggleSpeak(bool source)
-        {
-            bool alreadySource = _speakingSource;
-            bool alreadyResult = _speakingResult;
-            SpeechService.Stop();
-            ResetSpeaking();
-
-            if ((source && alreadySource) || (!source && alreadyResult))
-            {
-                ResetHideTimer();
-                return;
-            }
-
-            string text = source ? _sourceText : _resultText;
-            if (string.IsNullOrEmpty(text)) return;
-
-            if (source) _speakingSource = true;
-            else _speakingResult = true;
-            UpdateSpeakButtons();
-
-            string lang = SpeechService.GuessLang(text, source ? "en-US" : "zh-CN");
-            SpeechService.Speak(text, lang, delegate
-            {
-                if (IsDisposed) return;
-                ResetSpeaking();
-            });
-            ResetHideTimer();
-        }
-
-        private void ResetSpeaking()
-        {
-            _speakingSource = false;
-            _speakingResult = false;
-            UpdateSpeakButtons();
-        }
-
-        private void UpdateSpeakButtons()
-        {
-            _speakSourceButton.Text = _speakingSource ? "停止" : "朗读原文";
-            _speakResultButton.Text = _speakingResult ? "停止" : "朗读译文";
-            _speakSourceButton.ForeColor = _speakingSource ? Theme.Error : Theme.Teal;
-            _speakResultButton.ForeColor = _speakingResult ? Theme.Error : Theme.Teal;
-        }
-
+        // ── 自动收起 ──────────────────────────────────────────────────────
         private void ResetHideTimer()
         {
             _hideTimer.Stop();
@@ -488,14 +436,6 @@ namespace KissDesktop
                 {
                     _hideTimer.Stop();
                     _hideTimer.Dispose();
-                }
-                catch
-                {
-                }
-                try
-                {
-                    _copyTimer.Stop();
-                    _copyTimer.Dispose();
                 }
                 catch
                 {

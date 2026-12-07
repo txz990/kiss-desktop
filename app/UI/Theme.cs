@@ -4,6 +4,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
 using System.Globalization;
+using System.Text.RegularExpressions;
 using System.Windows.Forms;
 
 namespace KissDesktop
@@ -94,6 +95,51 @@ namespace KissDesktop
             if (text == null) return "";
             if (text.Length <= max) return text;
             return text.Substring(0, max) + "…";
+        }
+
+        /// <summary>
+        /// 去掉译文/释义开头的列表符号（- / – / — 等）。
+        /// 只处理「符号 + 空白 / 中文」的情况，避免把负数 -5 误删。
+        /// </summary>
+        public static string StripLeadingDash(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return "";
+            string value = text.TrimStart();
+            if (value.Length == 0) return "";
+            if (!IsDash(value[0])) return value;
+            if (value.Length == 1) return "";
+            char next = value[1];
+            if (char.IsWhiteSpace(next) || IsCjk(next) || next == '(' || next == '（')
+                return value.Substring(1).TrimStart();
+            return value;
+        }
+
+        /// <summary>
+        /// 词典释义专用：去掉词性标记前的列表横线，例如 "-n. 名词" → "n. 名词"，
+        /// 以及分隔符后面的 "-v." / "-adj."。这里可以更激进，不影响译文里的负数。
+        /// </summary>
+        public static string StripExplanationDashes(string text)
+        {
+            string value = (text ?? "").Trim();
+            if (value.Length == 0) return "";
+            if (IsDash(value[0])) value = value.Substring(1).TrimStart();
+            // 把「；-n.」「; -v.」这类分隔符后的横线去掉
+            value = Regex.Replace(
+                value,
+                "([；;])\\s*[\\-‐‑‒–—―−]\\s*",
+                "$1");
+            return value;
+        }
+
+        private static bool IsDash(char c)
+        {
+            return c == '-' || c == '‐' || c == '‑' || c == '‒'
+                || c == '–' || c == '—' || c == '―' || c == '−';
+        }
+
+        private static bool IsCjk(char c)
+        {
+            return c >= '一' && c <= '鿿';
         }
     }
 

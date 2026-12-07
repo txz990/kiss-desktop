@@ -112,7 +112,14 @@ namespace KissDesktop
             {
                 _icon = icon;
                 form.FormClosed += delegate { ExitThread(); };
-                form.ShowContent("Hello world", "你好世界", null, false);
+                form.ShowContent("hello", "你好", null, false);
+                DictResult demoDict = new DictResult();
+                demoDict.Word = "hello";
+                demoDict.UkPhone = "hə'ləʊ";
+                demoDict.UsPhone = "hə'loʊ";
+                demoDict.Explains.Add("-n. 招呼，问候；（Hello）（法、印、美、俄）埃洛（人名）");
+                demoDict.Explains.Add("-v. 说（或大声说）「喂」；打招呼");
+                form.UpdateDictionary(demoDict);
                 _timer = new System.Windows.Forms.Timer();
                 _timer.Interval = 120000;
                 _timer.Tick += delegate { _timer.Stop(); form.Close(); };
