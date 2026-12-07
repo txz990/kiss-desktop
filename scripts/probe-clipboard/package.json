@@ -1,6 +1,0 @@
-{
-  "name": "kiss-desktop-clipboard-probe",
-  "version": "1.0.0",
-  "private": true,
-  "main": "probe.cjs"
-}
