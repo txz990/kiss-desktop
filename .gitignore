@@ -1,48 +1,30 @@
-# dependencies
+# 依赖（原生版不需要，旧版残留可删）
 node_modules/
 .pnpm-store/
 
-# build output
+# 构建产物
+build/
 dist/
 out/
 release/
-.vite/
+bin/
+obj/
+
+# 二进制 / 日志
+*.exe
+*.dll
+*.pdb
 *.log
 
-# electron
-*.exe
-*.dmg
-*.AppImage
-*.snap
-
-# env
+# 环境与编辑器
 .env
 .env.local
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
 
-# os
+# 操作系统
 .DS_Store
 Thumbs.db
-
-# editor
-.vscode/*
-!.vscode/extensions.json
-.idea/
-
-# 诊断脚本运行时产物（Electron 里跑出来的结果文件，不入库）
-scripts/probe-clipboard/probe-result.txt
-scripts/probe-clipboard/stderr.txt
-scripts/probe-clipboard/stdout.txt
-scripts/probe-clipboard/exitcode.txt
-scripts/e2e-capture/e2e-result.txt
-scripts/e2e-capture/stderr.txt
-scripts/e2e-capture/stdout.txt
-scripts/e2e-capture/exitcode.txt
-scripts/e2e-app/*.txt
-scripts/e2e-frames/frames/
-scripts/e2e-frames/*.txt
-scripts/e2e-slow/frames/
-scripts/e2e-slow/*.txt
-# 根目录的一次性验证产物
-.*.flag
-.sizes.txt
-*.err

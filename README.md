@@ -1,51 +1,132 @@
 # kiss-desktop
 
-桌面划词翻译（Windows）。基于 [kiss-translator](https://github.com/fishjar/kiss-translator) 的翻译引擎，在任意本地程序里选中文字，按热键即可翻译，结果以无边框置顶浮窗显示。
+Windows 桌面划词翻译。选中文字，按热键，浮窗显示译文。
 
-![platform](https://img.shields.io/badge/platform-Windows-blue) ![license](https://img.shields.io/badge/license-GPL--3.0-green)
+> **0.3.0 起重写为原生 WinForms（.NET Framework 4.8）**：不再包含 Electron / Chromium / React。
+> 后台常驻工作集约 15–35 MB（任务管理器「内存」通常 5–20 MB），启动即时、托盘待命。
 
-## 功能
+![platform](https://img.shields.io/badge/platform-Windows-blue)
+![license](https://img.shields.io/badge/license-GPL--3.0-green)
+![runtime](https://img.shields.io/badge/runtime-.NET%20Framework%204.8-512BD4)
 
-- **全局热键取词**：默认 `Alt+D`（可改），在任何程序里选中文字后按下即翻译，无需切换窗口
-- **剪贴板模式**：可选「复制即翻译」，监听剪贴板变化自动翻译（适合取不到词的程序）
-- **无边框置顶浮窗**：显示原文、译文、单词音标（英/美），支持一键朗读与复制
-- **发音**：英文单词用有道音频（英音/美音），整句或中文用系统 TTS
-- **39+ 翻译引擎**：内置有道、微软、腾讯、火山、Yandex、DeepL 等，开箱即用；支持任意 OpenAI 兼容接口
-- **开机自启动**：可选，开机后在托盘待命
-- **单实例运行**：重复启动自动聚焦已有实例，不会弹出多个窗口
+## 亮点
 
-## 下载
+- **全局热键取词**：默认 `Alt+D`，可在设置里录制改键。用 `RegisterHotKey` 独占注册，
+  前台程序收不到这个按键 —— 不会出现「Alt+D 同时打开浏览器地址栏」的问题。
+- **三层取词**（优先不碰剪贴板、不模拟按键）：
+  1. **UI Automation TextPattern**：Chrome / Edge / Electron / Office / UWP 等现代控件；
+  2. **Win32 控件消息**：经典 Edit / RichEdit（`EM_GETSEL` + `WM_GETTEXT`）；
+  3. **模拟复制兜底**：`Ctrl+C` + **剪贴板序列号**判断复制完成，之后还原原剪贴板。
+- **无焦点浮窗**：显示时不抢焦点，20 秒自动收起；显示原文、译文、音标，支持复制 / 朗读 / 设置 / 关闭。
+- **翻译引擎**：
+  - Google 免费接口（默认，失败自动回退 MyMemory）；
+  - MyMemory 免费接口（单次 500 字符以内，有每日额度）；
+  - 任意 **OpenAI 兼容**端点（Ollama / LM Studio / DeepSeek / OpenAI 等）。
+- **单词音标与释义**：有道词典公开接口；系统 TTS 朗读。
+- **开机自启动**（当前用户注册表，无需管理员）、**单实例**、托盘菜单「翻译剪贴板」兜底。
+- 纯原生窗口，没有 GPU / 渲染进程，后台内存只有旧版的零头。
 
-到 [Releases](https://github.com/txz990/kiss-desktop/releases) 页面下载：
+## 系统要求
 
-| 文件 | 适合 |
-|---|---|
-| `kiss-desktop-Setup-x.y.z.exe` | 常规安装（推荐），支持开机自启动 |
-| `kiss-desktop-x.y.z-portable.exe` | 免安装单文件，下载即用 |
+- Windows 10 1903+ / Windows 11（64 位）
+- **.NET Framework 4.8**（Windows 10/11 自带，无需安装）
+- 构建需要 PowerShell 5.1+ 和系统自带的 `csc.exe`；**不需要 Node / npm**
+
+## 构建与运行
+
+```powershell
+# 在仓库根目录
+powershell -ExecutionPolicy Bypass -File scripts/build.ps1
+
+# 产物：build\kiss-desktop.exe（约 90 KB，单文件）
+build\kiss-desktop.exe
+```
+
+`package.json` 只提供命令别名：`npm run build` / `npm test` / `npm start`。
 
 ## 使用
 
-1. 启动后程序驻留**系统托盘**（托盘图标可打开设置或退出）
-2. 在任意程序里选中文字，按 `Alt+D`，浮窗显示翻译结果
-3. 热键、引擎、发音、自启动等都在设置页调整
+1. 启动后程序驻留**系统托盘**。双击托盘图标或右键「设置」。
+2. 在任意程序里选中文字，按热键（默认 `Alt+D`）。
+3. 浮窗显示原文与译文；可以复制、朗读、打开设置；20 秒后自动收起。
+4. 托盘右键菜单：
+   - **设置**
+   - **翻译剪贴板**：先 `Ctrl+C` 复制，再点这里；适合管理员程序 / 终端等取不到选区的场景
+   - **开机自动启动**
+   - **退出**
 
-**翻译引擎**：默认使用有道免费翻译（免 Key、免注册，装完即可用）。想接入自己的模型，在设置页把引擎切换为「自定义接口」，填入任意 OpenAI 兼容端点的地址和 Key 即可。
+### 引擎配置
 
-**取词原理**：程序会模拟一次 `Ctrl+C` 复制选中文字（随后自动还原你的剪贴板），因此目标程序需处于可响应状态；以管理员身份运行的窗口取不到词，请改用剪贴板模式。
+| 引擎 | 说明 |
+|---|---|
+| Google（默认） | 免费网页接口；国内可能需要代理。程序会自动使用系统代理 / `HTTPS_PROXY`。 |
+| MyMemory | 免费备用接口，单次最多 500 字符，有每日额度；Google 失败时自动尝试。 |
+| 自定义接口 | OpenAI 兼容，填 URL（通常以 `/v1/chat/completions` 结尾）、API Key、模型名。 |
 
-## 开发
+目标语言默认「自动」：中文→英文，其它→中文；也可以在设置里固定为中文 / English / 日本語 等。
 
-```bash
-npm install       # 安装依赖
-npm run dev       # 开发模式（Vite 热更新 + Electron）
-npm test          # 单元测试
-npm run dist      # 打包 exe（输出在 dist/ 目录）
+### 兼容性与限制
+
+- **支持**：浏览器（Chrome / Edge / Firefox 等）、Electron 应用、Office、记事本、
+  WinForms / Win32 输入框、多数现代应用。
+- **管理员程序**：普通权限的本程序无法向高权限窗口注入输入。需要本程序也以管理员身份运行，
+  或先用 `Ctrl+C` 复制，再用托盘菜单「翻译剪贴板」。
+- **终端**：Windows Terminal / conhost / mintty 使用 `Ctrl+Shift+C`，PuTTY 使用 `Ctrl+Insert`；
+  终端里关闭了复制快捷键时会失败。
+- 完全不暴露选区、也不支持 `Ctrl+C` 的程序无法自动取词。
+- 取词失败时托盘会给出原因；日志在 `%APPDATA%\kiss-desktop\app.log`。
+
+## 诊断
+
+```powershell
+build\kiss-desktop.exe --selftest      # 热键 / UIA / 翻译 / 内存自检
+build\kiss-desktop.exe --capture-test  # 读取当前前台选区的文字（写 %TEMP%\kiss-desktop-capture.txt）
+build\kiss-desktop.exe --demo-popup    # 只显示一个示例浮窗，用于检查 UI
+
+# 完整本地测试（编译 + 自检 + 取词夹具）
+powershell -ExecutionPolicy Bypass -File scripts/test.ps1
 ```
 
-- 引擎层复用 kiss-translator 的 `src/apis/trans.js`（纯模块，零浏览器依赖），同步上游零冲突
-- 桌面壳层（取词、热键、浮窗、托盘）为全新实现，见 `electron/`
-- 上游 License 为 **GPL-3.0**，本项目同步 GPL-3.0，分发即开源
+- 配置：`%APPDATA%\kiss-desktop\config.json`
+- 日志：`%APPDATA%\kiss-desktop\app.log`
+- 首次运行会尝试从旧 Electron 版的 `kiss-desktop.json` 迁移热键、引擎、自启动设置；旧文件保留。
+
+## 内存实测
+
+Windows 11、150% DPI：
+
+- 空闲（仅托盘，60 秒定期回收工作集）：**工作集约 15–35 MB**，
+  任务管理器「内存」（私有工作集）通常 **5–20 MB**
+- 浮窗显示时：工作集约 **60 MB**
+- 提交内存（Commit）约 25–60 MB，取决于是否打开过设置页 / 翻译接口
+
+对比旧 Electron 版空闲约 **528 MB 工作集**（两个 Chromium 渲染进程 + GPU 进程 + 工具进程）。
+
+## 隐私
+
+- 无遥测、无账号。
+- 选中文字只发送给当前选择的翻译引擎（Google / MyMemory / 你的自定义端点）。
+- API Key 只保存在本机 `config.json`，不会上传。
+
+## 目录结构
+
+```
+app/             C# 源码（主程序、取词、翻译、UI）
+tests/           取词测试夹具
+scripts/         构建 / 测试脚本
+assets/          图标
+build/           编译产物（不提交）
+```
+
+## 从 0.2.x 升级
+
+0.3.0 是原生重写，旧 Electron 版已被替换。首次运行会读取
+`%APPDATA%\kiss-desktop\kiss-desktop.json`，迁移热键、引擎、自启动等设置，原文件保留不删。
+
+> 旧版默认的有道 / 微软免费端点已失效，迁移时统一改为 Google；
+> 可在设置里切换 MyMemory 或自定义接口。
 
 ## License
 
-[GPL-3.0](LICENSE)（与上游 kiss-translator 一致）
+[GPL-3.0](LICENSE)。翻译功能最初参考 [kiss-translator](https://github.com/fishjar/kiss-translator) 的思路；
+0.3.0 为独立原生实现。

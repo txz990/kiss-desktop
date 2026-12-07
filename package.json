@@ -1,66 +1,18 @@
 {
   "name": "kiss-desktop",
-  "version": "0.2.0",
-  "description": "桌面划词翻译（Electron） - 复用 kiss-translator 引擎层，全局热键 + 剪贴板取词，无边框置顶浮窗",
+  "version": "0.3.0",
+  "description": "轻量桌面划词翻译（Windows 原生） - UIA/Win32 取词 + 全局热键 + 无焦点浮窗",
   "author": {
     "name": "txz990"
   },
+  "license": "GPL-3.0",
   "private": true,
-  "type": "module",
-  "main": "electron/main.js",
+  "os": [
+    "win32"
+  ],
   "scripts": {
-    "dev": "concurrently -k -n vite,electron \"vite\" \"electron . --dev\"",
-    "build": "vite build",
-    "dist": "vite build && electron-builder",
-    "pack": "electron-builder --dir",
-    "test": "node scripts/headless-test.mjs && node scripts/test-resolve-setting.mjs && node scripts/test-hotkey.mjs && node scripts/test-cliptext.mjs && node scripts/test-capture.mjs",
-    "test:setting": "node scripts/test-resolve-setting.mjs",
-    "test:hotkey": "node scripts/test-hotkey.mjs",
-    "test:cliptext": "node scripts/test-cliptext.mjs",
-    "test:capture": "node scripts/test-capture.mjs",
-    "probe": "node scripts/probe-engines.mjs",
-    "make:icon": "node scripts/make-tray-icon.mjs"
-  },
-  "dependencies": {
-    "@emotion/react": "^11.11.1",
-    "@emotion/styled": "^11.11.0",
-    "@mui/material": "^5.15.15",
-    "@streamparser/json": "^0.0.22",
-    "electron-store": "^11.0.2",
-    "koffi": "^3.3.1",
-    "query-string": "^8.1.0",
-    "react": "^18.2.0",
-    "react-dom": "^18.2.0",
-    "sval": "^0.5.2",
-    "uiohook-napi": "^1.5.5"
-  },
-  "devDependencies": {
-    "@vitejs/plugin-react": "^4.3.4",
-    "concurrently": "^9.1.0",
-    "electron": "^44.4.3",
-    "electron-builder": "^25.1.8",
-    "vite": "^5.4.11"
-  },
-  "build": {
-    "appId": "com.kissdesktop.app",
-    "productName": "kiss-desktop",
-    "npmRebuild": false,
-    "files": [
-      "dist/**/*",
-      "electron/**/*",
-      "src/engine/**/*",
-      "assets/**/*",
-      "package.json"
-    ],
-    "asarUnpack": [
-      "**/node_modules/uiohook-napi/**",
-      "**/node_modules/koffi/**"
-    ],
-    "win": {
-      "target": [
-        "portable",
-        "nsis"
-      ]
-    }
+    "build": "powershell -ExecutionPolicy Bypass -File scripts/build.ps1",
+    "test": "powershell -ExecutionPolicy Bypass -File scripts/test.ps1",
+    "start": "powershell -ExecutionPolicy Bypass -File scripts/build.ps1 && build\\kiss-desktop.exe"
   }
 }
