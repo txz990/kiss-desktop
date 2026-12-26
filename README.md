@@ -30,7 +30,8 @@ Windows 桌面划词翻译。选中文字，按热键，浮窗显示译文。
 - **无焦点浮窗**：显示时不抢焦点，20 秒自动收起；显示原文、译文、英/美音标。
   点「英 /…/」或「美 /…/」音标药丸即可用对应口音朗读；顶部只有设置 / 关闭。
 - **翻译引擎**：
-  - Google 免费接口（默认，失败自动回退 MyMemory）；
+  - Google 免费接口（默认，失败后依次尝试 MyMemory、Index-Translate）；
+  - 哔哩哔哩 [Index-Translate](https://github.com/bilibili/Index-Translate) 公共接口（无需 API Key）；
   - MyMemory 免费接口（单次 500 字符以内，有每日额度）；
   - 任意 **OpenAI 兼容**端点（Ollama / LM Studio / DeepSeek / OpenAI 等）。
 - **单词音标与释义**：有道词典公开接口；点英/美音标药丸用系统 TTS 朗读。
@@ -70,8 +71,9 @@ build\kiss-desktop.exe
 
 | 引擎 | 说明 |
 |---|---|
-| Google（默认） | 免费网页接口；国内可能需要代理。程序会自动使用系统代理 / `HTTPS_PROXY`。 |
-| MyMemory | 免费备用接口，单次最多 500 字符，有每日额度；Google 失败时自动尝试。 |
+| Google（默认） | 失败或限流（HTTP 429）时依次尝试 MyMemory、Index-Translate。程序会自动使用系统代理 / `HTTPS_PROXY`。 |
+| MyMemory | 仅使用 MyMemory，有每日额度，适合短文本。 |
+| 哔哩哔哩 Index-Translate | 直接使用官方公共接口（`Index-Translate-9B`），无需 API Key。Google 和 MyMemory 经常限流时可选。 |
 | 自定义接口 | OpenAI 兼容，填 URL（通常以 `/v1/chat/completions` 结尾）、API Key、模型名。 |
 
 目标语言默认「自动」：中文→英文，其它→中文；也可以在设置里固定为中文 / English / 日本語 等。
@@ -94,7 +96,10 @@ build\kiss-desktop.exe --selftest      # 热键 / UIA / 翻译 / 内存自检
 build\kiss-desktop.exe --capture-test  # 读取当前前台选区的文字（写 %TEMP%\kiss-desktop-capture.txt）
 build\kiss-desktop.exe --demo-popup    # 只显示一个示例浮窗，用于检查 UI
 
-# 完整本地测试（编译 + 自检 + 取词夹具）
+# 离线翻译测试（模拟限流、超时、取消和引擎切换）
+powershell -ExecutionPolicy Bypass -File scripts/test-translation.ps1
+
+# 完整本地测试（编译 + 离线翻译测试 + 自检 + 取词夹具）
 powershell -ExecutionPolicy Bypass -File scripts/test.ps1
 ```
 
@@ -116,14 +121,15 @@ Windows 11、150% DPI：
 ## 隐私
 
 - 无遥测、无账号。
-- 选中文字只发送给当前选择的翻译引擎（Google / MyMemory / 你的自定义端点）。
-- API Key 只保存在本机 `config.json`，不会上传。
+- 默认模式依次将原文发送给 Google、MyMemory、哔哩哔哩 Index-Translate，获得译文后停止。单选 MyMemory、Index-Translate 或自定义接口时，翻译请求只发给所选服务。
+- 符合词典查询条件的英文单词或短语还会发送给有道查询音标和释义。
+- 自定义 API Key 保存在本机 `config.json`，只随自定义接口请求发送。
 
 ## 目录结构
 
 ```
 app/             C# 源码（主程序、取词、翻译、UI）
-tests/           取词测试夹具
+tests/           翻译回归测试、取词测试夹具
 scripts/         构建 / 测试脚本
 assets/          图标
 build/           编译产物（不提交）

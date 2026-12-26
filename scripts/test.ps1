@@ -11,6 +11,7 @@ if ($running) {
 }
 
 & (Join-Path $PSScriptRoot "build.ps1") | Out-Host
+& (Join-Path $PSScriptRoot "test-translation.ps1") | Out-Host
 
 $selftestPath = Join-Path $env:TEMP "kiss-desktop-selftest.txt"
 Remove-Item $selftestPath -ErrorAction SilentlyContinue

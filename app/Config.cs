@@ -9,7 +9,7 @@ namespace KissDesktop
 {
     public sealed class EngineConfig
     {
-        /// <summary>youdao / microsoft / google / custom</summary>
+        /// <summary>google / mymemory / index / custom</summary>
         public string Type { get; set; }
         public string Url { get; set; }
         public string Key { get; set; }
@@ -57,7 +57,7 @@ namespace KissDesktop
     internal static class Config
     {
         private static readonly JavaScriptSerializer Ser = new JavaScriptSerializer();
-        private static readonly string[] EngineTypes = { "google", "mymemory", "custom" };
+        private static readonly string[] EngineTypes = { "google", "mymemory", "index", "custom" };
         private static readonly string[] TargetLangs = { "auto", "zh-CN", "en", "ja", "ko", "fr", "de", "es", "ru" };
 
         public static string DirectoryPath

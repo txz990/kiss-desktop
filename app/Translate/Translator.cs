@@ -19,21 +19,26 @@ namespace KissDesktop
         }
     }
 
-    /// <summary>
-    /// 翻译后端：Google 免费接口（默认，失败自动回退 MyMemory）+ MyMemory + 任意 OpenAI 兼容接口。
-    /// 所有请求都有 15 秒超时；错误以文字返回，不抛到 UI。
-    /// </summary>
-    internal static class Translator
+    /// <summary>默认按顺序尝试免费接口；显式选择的其它引擎不跨服务回退。</summary>
+    internal sealed class Translator
     {
-        private static readonly JavaScriptSerializer Ser = new JavaScriptSerializer();
-        private static readonly HttpClient Http = CreateClient();
+        private static readonly Translator Default = new Translator(NetFactory.Create(15));
+        private static readonly string[] FallbackOrder = { "google", "mymemory", "index" };
+        private readonly JavaScriptSerializer Ser = new JavaScriptSerializer();
+        private readonly HttpClient Http;
 
-        private static HttpClient CreateClient()
+        internal Translator(HttpClient http)
         {
-            return NetFactory.Create(15);
+            Http = http;
         }
 
-        public static async Task<TranslationResult> TranslateAsync(
+        public static Task<TranslationResult> TranslateAsync(
+            string text, AppConfig config, CancellationToken cancellationToken)
+        {
+            return Default.RunAsync(text, config, cancellationToken);
+        }
+
+        internal async Task<TranslationResult> RunAsync(
             string text, AppConfig config, CancellationToken cancellationToken)
         {
             try
@@ -47,54 +52,8 @@ namespace KissDesktop
                 bool truncated = text.Length > cap;
                 string input = truncated ? text.Substring(0, cap) : text;
 
-                string translated;
-                switch (engine.Type)
-                {
-                    case "mymemory":
-                        translated = await TranslateMyMemory(input, target, cancellationToken)
-                            .ConfigureAwait(false);
-                        break;
-                    case "custom":
-                        translated = await TranslateCustom(input, target, engine, cancellationToken)
-                            .ConfigureAwait(false);
-                        break;
-                    default:
-                        Exception googleError = null;
-                        translated = null;
-                        try
-                        {
-                            translated = await TranslateGoogle(input, target, cancellationToken)
-                                .ConfigureAwait(false);
-                        }
-                        catch (OperationCanceledException)
-                        {
-                            throw;
-                        }
-                        catch (Exception ex)
-                        {
-                            googleError = ex;
-                        }
-
-                        if (googleError != null)
-                        {
-                            Log.Error("Google 翻译失败，尝试 MyMemory", googleError);
-                            try
-                            {
-                                translated = await TranslateMyMemory(input, target, cancellationToken)
-                                    .ConfigureAwait(false);
-                            }
-                            catch (Exception fallbackError)
-                            {
-                                throw new Exception("Google: " + Describe(googleError)
-                                    + "；备用: " + Describe(fallbackError));
-                            }
-                        }
-                        break;
-                }
-
-                translated = Clean(translated);
-                if (translated.Length == 0)
-                    return Error("翻译返回为空（接口无响应或被拒绝）");
+                string translated = await TranslateWithFallback(input, target, engine, cancellationToken)
+                    .ConfigureAwait(false);
                 if (truncated)
                     translated += "\n\n[原文过长，仅翻译前 " + cap + " 字]";
 
@@ -116,8 +75,66 @@ namespace KissDesktop
             return new TranslationResult { Error = message };
         }
 
+        private async Task<string> TranslateWithFallback(
+            string text, string target, EngineConfig engine, CancellationToken ct)
+        {
+            // 只有 Google 模式允许跨服务回退。自定义接口的文本和 Key 不发给公共服务。
+            string[] providers = engine.Type == "google" ? FallbackOrder : new[] { engine.Type };
+            List<string> errors = new List<string>();
+            foreach (string provider in providers)
+            {
+                ct.ThrowIfCancellationRequested();
+                using (CancellationTokenSource attempt = CancellationTokenSource.CreateLinkedTokenSource(ct))
+                {
+                    // 设置页和自检总共只有 20 秒，前两家超时也要给最后一家留出时间。
+                    if (providers.Length > 1) attempt.CancelAfter(provider == "index" ? 10000 : 4000);
+                    string name = provider;
+                    try
+                    {
+                        string result;
+                        switch (provider)
+                        {
+                            case "google":
+                                name = "Google";
+                                result = await TranslateGoogle(text, target, attempt.Token).ConfigureAwait(false);
+                                break;
+                            case "mymemory":
+                                name = "MyMemory";
+                                result = await TranslateMyMemory(text, target, attempt.Token).ConfigureAwait(false);
+                                break;
+                            case "index":
+                                name = "Index-Translate";
+                                result = await TranslateIndex(text, target, attempt.Token).ConfigureAwait(false);
+                                break;
+                            case "custom":
+                                name = "自定义接口";
+                                result = await TranslateCustom(text, target, engine, attempt.Token).ConfigureAwait(false);
+                                break;
+                            default:
+                                throw new Exception("未知翻译引擎");
+                        }
+                        ct.ThrowIfCancellationRequested();
+                        result = Clean(result);
+                        if (result.Length > 0) return result;
+                        errors.Add(name + ": 译文为空");
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        errors.Add(name + ": 请求超时");
+                    }
+                    catch (Exception ex)
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        errors.Add(name + ": " + Describe(ex));
+                    }
+                }
+            }
+            throw new Exception(string.Join("；", errors));
+        }
+
         // ── Google 免费通道 ───────────────────────────────────────────────
-        private static async Task<string> TranslateGoogle(
+        private async Task<string> TranslateGoogle(
             string text, string target, CancellationToken ct)
         {
             string url = "https://translate.googleapis.com/translate_a/single"
@@ -140,7 +157,7 @@ namespace KissDesktop
         }
 
         // ── MyMemory 免费备用（单次最多 500 字符，自动分段）────────────────
-        private static async Task<string> TranslateMyMemory(
+        private async Task<string> TranslateMyMemory(
             string text, string target, CancellationToken ct)
         {
             string source = DetectSource(text);
@@ -208,8 +225,33 @@ namespace KissDesktop
             return chunks;
         }
 
+        // ── 哔哩哔哩 Index-Translate 官方公共接口 ───────────────────────
+        private async Task<string> TranslateIndex(string text, string target, CancellationToken ct)
+        {
+            const string url = "https://index-translate.bilibili.com/v1/chat/completions";
+            string prompt = "Translate the following text into " + TargetName(target)
+                + ". Output only the translation, without explanations.\n\n" + text;
+            var body = new
+            {
+                model = "Index-Translate-9B",
+                messages = new[] { new { role = "user", content = prompt } },
+                temperature = 0,
+                stream = false,
+                chat_template_kwargs = new { enable_thinking = false }
+            };
+            string json = await PostJsonAsync(url, Ser.Serialize(body), null, ct).ConfigureAwait(false);
+            string result = ParseCompletion(json);
+            if (result.TrimStart().StartsWith("<think>", StringComparison.Ordinal))
+            {
+                int end = result.IndexOf("</think>", StringComparison.Ordinal);
+                if (end < 0) throw new Exception("接口未返回完整译文");
+                result = result.Substring(end + "</think>".Length);
+            }
+            return result;
+        }
+
         // ── 自定义 OpenAI 兼容接口 ────────────────────────────────────────
-        private static async Task<string> TranslateCustom(
+        private async Task<string> TranslateCustom(
             string text, string target, EngineConfig engine, CancellationToken ct)
         {
             if (string.IsNullOrEmpty(engine.Url))
@@ -232,6 +274,11 @@ namespace KissDesktop
 
             string json = await PostJsonAsync(engine.Url, Ser.Serialize(body), engine.Key, ct)
                 .ConfigureAwait(false);
+            return ParseCompletion(json);
+        }
+
+        private string ParseCompletion(string json)
+        {
             Dictionary<string, object> root = Ser.DeserializeObject(json) as Dictionary<string, object>;
             if (root == null) throw new Exception("接口返回格式异常");
 
@@ -260,11 +307,13 @@ namespace KissDesktop
             object contentValue;
             if (!messageObject.TryGetValue("content", out contentValue) || contentValue == null)
                 throw new Exception("接口返回译文为空");
-            return contentValue.ToString();
+            string content = contentValue as string;
+            if (content == null) throw new Exception("接口返回译文格式异常");
+            return content;
         }
 
         // ── HTTP 小工具 ───────────────────────────────────────────────────
-        private static async Task<string> GetStringAsync(string url, CancellationToken ct)
+        private async Task<string> GetStringAsync(string url, CancellationToken ct)
         {
             using (HttpResponseMessage response = await Http.GetAsync(url, ct).ConfigureAwait(false))
             {
@@ -275,7 +324,7 @@ namespace KissDesktop
             }
         }
 
-        private static async Task<string> PostJsonAsync(
+        private async Task<string> PostJsonAsync(
             string url, string json, string bearerToken, CancellationToken ct)
         {
             using (HttpRequestMessage request = new HttpRequestMessage(HttpMethod.Post, url))
@@ -314,7 +363,7 @@ namespace KissDesktop
 
         private static int InputCap(string engineType)
         {
-            if (engineType == "google") return 1800;
+            if (engineType == "google" || engineType == "index") return 1800;
             if (engineType == "mymemory") return 3000;
             return 6000;
         }
