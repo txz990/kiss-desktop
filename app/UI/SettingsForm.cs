@@ -135,6 +135,7 @@ namespace KissDesktop
             _engineCombo.Font = Theme.UiFont(9f, FontStyle.Regular);
             _engineCombo.Items.Add(new Option("google", "Google 翻译（免费，默认）"));
             _engineCombo.Items.Add(new Option("mymemory", "MyMemory（免费备用）"));
+            _engineCombo.Items.Add(new Option("index", "哔哩哔哩 Index-Translate（免费）"));
             _engineCombo.Items.Add(new Option("custom", "自定义接口（OpenAI 兼容）"));
             _engineCombo.SelectedIndexChanged += delegate { OnEngineChanged(); };
             _engineBox.Controls.Add(engineLabel);
@@ -301,7 +302,9 @@ namespace KissDesktop
             _customPanel.Visible = type == "custom";
 
             if (type == "google")
-                _engineHint.Text = "Google 免费接口；请求失败时会自动尝试 MyMemory 备用。国内可能需要代理。";
+                _engineHint.Text = "Google 失败时依次尝试 MyMemory、哔哩哔哩 Index-Translate。";
+            else if (type == "index")
+                _engineHint.Text = "仅使用哔哩哔哩 Index-Translate 公共接口，无需 API Key。";
             else if (type == "mymemory")
                 _engineHint.Text = "免费备用接口：单次最多 500 字符，有每日额度，适合短文本。";
             else
